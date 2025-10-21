@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Arte Generativa com Áudio</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: black;
+    }
+    canvas {
+      display: block;
+    }
+    #controls {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      z-index: 10;
+      background: rgba(0,0,0,0.6);
+      padding: 10px;
+      border-radius: 8px;
+      color: white;
+      font-family: sans-serif;
+    }
+    button {
+      margin-right: 10px;
+      padding: 6px 12px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="controls">
+    <button id="micBtn">🎤 Microfone</button>
+    <button id="audioBtn">🎧 Áudio Interno</button>
+    <audio id="audio" src="audio.mp3" controls></audio>
+  </div>
+  <canvas id="canvas"></canvas>
+
+  <script>
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    let audioCtx, analyser, source, dataArray, bufferLength;
+    const micBtn = document.getElementById("micBtn");
+    const audioBtn = document.getElementById("audioBtn");
+    const audioElement = document.getElementById("audio");
+
+    function setupAnalyzer(input) {
+      if (audioCtx) audioCtx.close();
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 512;
+
+      if (input instanceof MediaStream) {
+        source = audioCtx.createMediaStreamSource(input);
+      } else {
+        source = audioCtx.createMediaElementSource(input);
+      }
+
+      source.connect(analyser);
+      analyser.connect(audioCtx.destination);
+
+      bufferLength = analyser.frequencyBinCount;
+      dataArray = new Uint8Array(bufferLength);
+
+      animate();
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      analyser.getByteFrequencyData(dataArray);
+
+      // Fundo em fade: cria "rastro"
+      ctx.fillStyle = "rgba(0, 0, 0, 0.15)";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const cx = canvas.width / 2;
+      const cy = canvas.height / 2;
+
+      const radiusBase = 100;
+      const angleStep = (Math.PI * 2) / bufferLength;
+
+      ctx.beginPath();
+      for (let i = 0; i < bufferLength; i++) {
+        const value = dataArray[i];
+        const angle = i * angleStep;
+
+        const radius = radiusBase + value * 1.2;
+
+        const x = cx + Math.cos(angle) * radius;
+        const y = cy + Math.sin(angle) * radius;
+
+        ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+
+      const gradient = ctx.createRadialGradient(cx, cy, 50, cx, cy, 500);
+      gradient.addColorStop(0, "hsl(" + (Math.random() * 360) + ",100%,60%)");
+      gradient.addColorStop(1, "transparent");
+
+      ctx.fillStyle = gradient;
+      ctx.fill();
+
+      // Partículas dançantes
+      for (let i = 0; i < bufferLength; i += 5) {
+        const val = dataArray[i];
+        const x = Math.random() * canvas.width;
+        const y = Math.random() * canvas.height;
+
+        ctx.beginPath();
+        ctx.arc(x, y, val * 0.05, 0, Math.PI * 2);
+        ctx.fillStyle = `hsla(${i * 3}, 100%, 60%, ${Math.random()})`;
+        ctx.fill();
+      }
+    }
+
+    micBtn.onclick = async () => {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      setupAnalyzer(stream);
+    };
+
+    audioBtn.onclick = () => {
+      audioElement.play();
+      setupAnalyzer(audioElement);
+    };
+
+    window.onresize = () => {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    };
+  </script>
+</body>
+</html>
